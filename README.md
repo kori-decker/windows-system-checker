@@ -36,6 +36,16 @@ A PowerShell system information and health checker that collects hardware, opera
 .\windows-system-checker.ps1
 ```
 
+### Execution Policy
+
+If PowerShell prevents the script from running because script execution is disabled, you can launch it using:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\windows-system-checker.ps1"
+```
+
+This applies the execution-policy override to the launched PowerShell process rather than permanently changing the system policy. Only run scripts you trust.
+
 The script displays a system information report followed by a system health summary in the PowerShell console.
 
 ## Project Purpose
