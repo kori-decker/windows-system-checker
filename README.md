@@ -19,6 +19,12 @@ A PowerShell system information and health checker that collects hardware, opera
 - **System Uptime:** Warns when uptime reaches 14 days.
 - **Network:** Checks physical adapters for an IPv4 default gateway, missing IPv4 addresses, and APIPA addresses.
 
+### Report Export
+- Generates a formatted text report containing system information and health check results.
+- Automatically creates a `Reports` folder if one doesn't already exist.
+- Saves timestamped `.txt` reports to prevent previous reports from being overwritten.
+- Keeps report formatting separate from console output.
+
 ## Requirements
 
 - Windows operating system
@@ -46,7 +52,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\windows-system-checke
 
 This applies the execution-policy override to the launched PowerShell process rather than permanently changing the system policy. Only run scripts you trust.
 
-The script displays a system information report followed by a system health summary in the PowerShell console.
+The script displays system information and a health summary in the PowerShell console. A separate text report is automatically saved in the `Reports` folder.
+
+**Note:** Generated reports contain identifying system and network information. Review and redact sensitive details before sharing them.
 
 ## Project Purpose
 
