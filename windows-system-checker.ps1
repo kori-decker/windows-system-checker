@@ -396,3 +396,6 @@ Write-Host ""
 Write-Host "-----------------------------------------"
 Write-Host "System information collection complete." -ForegroundColor Green
 Write-Host "-----------------------------------------"
+
+# Wait for user input before closing
+Read-Host "Press Enter to exit"
