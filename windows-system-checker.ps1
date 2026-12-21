@@ -37,6 +37,21 @@ $DiskWarningThresholdPercent = 15
 $UptimeWarningThresholdDays = 14
 
 # ----------------------------------------------------------------
+# REPORT OUTPUT SETTINGS
+# ----------------------------------------------------------------
+
+$ReportDirectory = Join-path -Path $PSScriptRoot -ChildPath "Reports"
+# Create report directory if it doesn't exist
+if (-not (Test-Path -Path $ReportDirectory)) {
+    New-Item -Path $ReportDirectory -ItemType Directory | Out-Null
+}
+#Generate a unique report filename
+$ReportFileName = "System-Report-$(Get-Date -Format 'yyyyMMdd-HHmmss').txt"
+$ReportPath = Join-Path -Path $ReportDirectory -ChildPath $ReportFileName
+#Initialize report content
+$ReportContent = @()
+
+# ----------------------------------------------------------------
 # COLLECT SYSTEM INFORMATION
 # ----------------------------------------------------------------
 
@@ -391,11 +406,223 @@ else {
     }
 }
 
-# COMPLETED MESSAGE
+# Completed message
 Write-Host ""
 Write-Host "-----------------------------------------"
 Write-Host "System information collection complete." -ForegroundColor Green
 Write-Host "-----------------------------------------"
+
+# ----------------------------------------------------------------
+# CREATE REPORT
+# ----------------------------------------------------------------
+
+# Add report heading
+$ReportContent += "WINDOWS SYSTEM INFORMATION REPORT"
+$ReportContent += "Generated: $(Get-Date -Format 'MMMM dd, yyyy hh:mm tt')"
+$ReportContent += ""
+$ReportContent += "----------------------------------------------------------------"
+# Add system information section
+$ReportContent += "SYSTEM INFORMATION"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+$ReportContent += @"
+Computer Name     : $ComputerName
+Manufacturer      : $Manufacturer
+System Model      : $Model
+Logged-in User    : $LoggedInUser
+"@
+$ReportContent += ""
+# Add operating system information section
+$ReportContent += "OPERATING SYSTEM INFORMATION"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+$ReportContent += @"
+Operating System  : $OSEdition
+OS Version        : $OSVersion
+Build Number      : $OSBuild
+"@
+$ReportContent += ""
+# Add processor information section
+$ReportContent += "PROCESSOR INFORMATION"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+$ReportContent += @"
+Processor         : $(Get-AvailableValue $ProcessorCpuModel)
+Physical Cores    : $(Get-AvailableValue $PhysicalCoreCount)
+Logical Cores     : $(Get-AvailableValue $LogicalCoreCount)
+"@
+$ReportContent += ""
+# Add memory information section
+$ReportContent += "MEMORY INFORMATION"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+$ReportContent += @"
+Total RAM         : $(Format-NumericValue $TotalRAM "GB")
+Available RAM     : $(Format-NumericValue $AvailableRAM "GB")
+Used RAM          : $(Format-NumericValue $UsedRAM "GB")
+Utilization       : $(Format-NumericValue $UsedRAMPercentage "%")
+"@
+$ReportContent += ""
+# Add storage information section
+$ReportContent += "STORAGE INFORMATION"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+$ReportContent += @"
+System Drive      : ${SystemDriveLetter}:
+Total Capacity    : $(Format-NumericValue $SystemDriveSize "GB")
+Used Space        : $(Format-NumericValue $UsedStorageSpace "GB")
+Free Space        : $(Format-NumericValue $FreeStorageSpace "GB")
+Used Percentage   : $(Format-NumericValue $UsedStoragePercentage "%")
+Free Percentage   : $(Format-NumericValue $FreeStoragePercentage "%")
+"@
+$ReportContent += ""
+# Add network information section
+$ReportContent += "NETWORK INFORMATION"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+if ($NetworkRetrievalSuccessful -eq $false) {
+    $ReportContent += "Network information unavailable."
+    $ReportContent += ""
+}
+elseif ($NetworkConfig.Count -eq 0) {
+    $ReportContent += "No active network adapters detected."
+    $ReportContent += ""
+}
+else {
+    foreach ($Adapter in $NetworkConfig) {
+        # Get interface name
+        $IPInterface = $Adapter.InterfaceAlias
+        # Get IPv4 address
+        $IPAddress = $Adapter.IPv4Address.IPAddress -join ", "
+        # Get subnet prefix
+        $SubnetPrefix = ($Adapter.IPv4Address.PrefixLength |
+            ForEach-Object { "/$_" }) -join ", "
+        if ([string]::IsNullOrWhiteSpace($SubnetPrefix)) {
+            $SubnetPrefix = "Not Available"
+        }
+        # Get default gateway
+        $DefaultGateway = $Adapter.IPv4DefaultGateway.NextHop -join ", "
+        # Get DNS server addresses
+        $DNSServers = $Adapter.DNSServer.ServerAddresses -join ", "
+        # Get MAC address
+        $MacAddress = $Adapter.NetAdapter.MacAddress
+        # Get connection status
+        $ConnectionStatus = $Adapter.NetAdapter.Status
+        # Get link speed
+        $LinkSpeed = $Adapter.NetAdapter.LinkSpeed
+        # Identify adapter type
+        if ($Adapter.NetAdapter.HardwareInterface -eq $true) {
+            $AdapterType = "Physical"
+        }
+        else {
+            $AdapterType = "Virtual"
+        }
+        # Add adapter details to report
+        $ReportContent += @"
+Interface Name    : $(Get-AvailableValue $IPInterface)
+Adapter Type      : $AdapterType
+IPv4 Address      : $(Get-AvailableValue $IPAddress)
+Subnet Prefix     : $SubnetPrefix
+Default Gateway   : $(Get-AvailableValue $DefaultGateway)
+DNS Servers       : $(Get-AvailableValue $DNSServers)
+MAC Address       : $(Get-AvailableValue $MacAddress)
+Connection Status : $(Get-AvailableValue $ConnectionStatus)
+Link Speed        : $(Get-AvailableValue $LinkSpeed)
+"@
+
+        $ReportContent += ""
+    }
+}
+# Add uptime information section
+$ReportContent += "UPTIME INFORMATION"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+$ReportContent += @"
+Last Boot Time    : $(Get-AvailableValue $LastBootTime)
+System Uptime     : $FormattedUptime
+"@
+$ReportContent += ""
+# Add system health summary section
+$ReportContent += "SYSTEM HEALTH SUMMARY"
+$ReportContent += "-----------------------------------------------------------------"
+$ReportContent += ""
+# Check memory utilization
+if ($null -eq $UsedRAMPercentage) {
+    $ReportContent += "[UNKNOWN] Unable to determine memory utilization."
+}
+elseif ($UsedRAMPercentage -ge $MemoryWarningThresholdPercent) {
+    $ReportContent += "[WARNING] High memory utilization ($(Format-NumericValue $UsedRAMPercentage "%"))."
+}
+else {
+    $ReportContent += "[OK] Memory utilization within threshold ($(Format-NumericValue $UsedRAMPercentage "%"))."
+}
+# Check system drive storage
+if ($null -eq $FreeStoragePercentage) {
+    $ReportContent += "[UNKNOWN] Unable to determine disk storage level."
+}
+elseif ($FreeStoragePercentage -le $DiskCriticalThresholdPercent) {
+    $ReportContent += "[CRITICAL] Disk storage is critically low ($(Format-NumericValue $FreeStoragePercentage "%") free)."
+}
+elseif ($FreeStoragePercentage -le $DiskWarningThresholdPercent) {
+    $ReportContent += "[WARNING] Disk storage is low ($(Format-NumericValue $FreeStoragePercentage "%") free)."
+}
+else {
+    $ReportContent += "[OK] Disk storage is acceptable ($(Format-NumericValue $FreeStoragePercentage "%") free)."
+}
+# Check system uptime
+if ($null -eq $OverallUptime) {
+    $ReportContent += "[UNKNOWN] Unable to determine system uptime."
+}
+elseif ($OverallUptime.Days -ge $UptimeWarningThresholdDays) {
+    $ReportContent += "[WARNING] System uptime is $UptimeWarningThresholdDays days or longer."
+}
+else {
+    $ReportContent += "[OK] System uptime is below $UptimeWarningThresholdDays days."
+}
+# Check network connectivity for physical adapters
+if ($NetworkRetrievalSuccessful -eq $false) {
+    $ReportContent += "[UNKNOWN] Unable to determine network status."
+}
+elseif ($PhysicalAdapters.Count -eq 0) {
+    $ReportContent += "[WARNING] No active physical network adapters detected."
+}
+else {
+    foreach ($Adapter in $PhysicalAdapters) {
+        $DefaultGateway = @($Adapter.IPv4DefaultGateway.NextHop | Where-Object { $_ })
+        $IPAddress = @($Adapter.IPv4Address.IPAddress | Where-Object { $_ })
+
+        $ReportContent += ""
+        $ReportContent += $Adapter.InterfaceAlias
+
+        # Check default gateway
+        if ($DefaultGateway.Count -eq 0) {
+            $ReportContent += "[WARNING] No IPv4 default gateway detected."
+        }
+        else {
+            $ReportContent += "[OK] IPv4 default gateway detected."
+        }
+
+        # Check for APIPA address
+        $APIPAAddresses = @($IPAddress | Where-Object {
+            $_ -like "169.254.*"
+        })
+
+        if ($APIPAAddresses.Count -gt 0) {
+            $ReportContent += "[WARNING] APIPA address detected ($($APIPAAddresses -join ', '))."
+        }
+        elseif ($IPAddress.Count -eq 0) {
+            $ReportContent += "[WARNING] No IPv4 address detected."
+        }
+        else {
+            $ReportContent += "[OK] No APIPA address detected."
+        }
+    }
+}
+$ReportContent += ""
+# Export system report
+$ReportContent | Out-File -FilePath $ReportPath -Encoding UTF8
+Write-Host ""
+Write-Host "[INFO] System report saved to: $ReportPath" -ForegroundColor Green
 
 # Wait for user input before closing
 Read-Host "Press Enter to exit"
