@@ -25,6 +25,17 @@ A PowerShell system information and health checker that collects hardware, opera
 - Saves timestamped `.txt` reports to prevent previous reports from being overwritten.
 - Keeps report formatting separate from console output.
 
+## Screenshots
+
+### System Information
+![System Information](images/system-information.png)
+
+### System Health Summary
+![System Health Summary](images/health-summary.png)
+
+### Exported Text Report
+![Exported Report](images/exported-report.png)
+
 ## Requirements
 
 - Windows operating system
